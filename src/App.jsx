@@ -65,6 +65,7 @@ export default function App() {
     { id: 3, name: '麵類', recipes: [] }
   ]);
   const [activeCollectionId, setActiveCollectionId] = useState(null);
+  const [recipeSourceView, setRecipeSourceView] = useState('explore');
   
   // Changed to store full recipe object to access author info easily
   const [selectedRecipe, setSelectedRecipe] = useState(null);
@@ -256,7 +257,13 @@ export default function App() {
   };
 
   const confirmDeleteRecipe = () => {
-    setRecipesList(recipesList.filter(r => r.id !== itemToDelete.id));
+    if (itemToDelete.isDraft) {
+      // 如果是草稿，從 draftsList 刪除
+      setDraftsList(draftsList.filter(d => d.id !== itemToDelete.id));
+    } else {
+      // 如果是已發佈，從 recipesList 刪除
+      setRecipesList(recipesList.filter(r => r.id !== itemToDelete.id));
+    }
     setItemToDelete(null);
   };
 
@@ -272,10 +279,11 @@ export default function App() {
     setShowRenameCollection(null);
   };
 
-  const openRecipe = (recipeObj) => {
-    setSelectedRecipe(recipeObj);
-    setCurrentView('recipe_detail');
-  };
+  const openRecipe = (recipeObj, source = 'explore') => {
+  setSelectedRecipe(recipeObj);
+  setRecipeSourceView(source); // 記錄是從哪裡點進去的
+  setCurrentView('recipe_detail');
+};
 
   const filteredRecipes = recipesList.filter(r => {
     const matchesCategory = activeCategory === '全部' || r.category === activeCategory;
@@ -631,7 +639,7 @@ export default function App() {
   const renderRecipeDetailView = () => (
     <div className="flex flex-col h-full bg-white relative">
       <div className="flex items-center p-4 border-b-2 border-black sticky top-0 bg-white z-10 pt-12">
-        <button onClick={() => setCurrentView('explore')} className="p-4 -ml-4 w-16 h-16 flex items-center justify-center active:scale-90 transition-transform">
+        <button onClick={() => setCurrentView(recipeSourceView)} className="p-4 -ml-4 w-16 h-16 flex items-center justify-center active:scale-90 transition-transform">
           <IconChevronLeft />
         </button>
         <h2 className="ml-1 font-bold text-[18px] truncate max-w-[200px]">{selectedRecipe?.title}</h2>
@@ -711,7 +719,7 @@ export default function App() {
           <div className="col-span-2 text-center text-gray-500 mt-10">找不到符合的食譜</div>
         )}
         {filteredRecipes.map(recipe => (
-          <div key={recipe.id} onClick={() => openRecipe(recipe)} className="border-2 border-black rounded-xl p-3 flex flex-col hover:bg-gray-50 transition-colors cursor-pointer bg-white active:scale-[0.98]">
+          <div key={recipe.id} onClick={() => openRecipe(recipe, 'explore')} className="border-2 border-black rounded-xl p-3 flex flex-col hover:bg-gray-50 transition-colors cursor-pointer bg-white active:scale-[0.98]">
             <div className={`w-full aspect-[4/4] border-2 border-black border-dashed rounded-lg mb-2 flex items-center justify-center ${recipe.isNew ? 'bg-yellow-100' : 'bg-transparent'}`}>
               <span className="text-xs text-gray-500 font-bold text-center px-2">{recipe.isNew ? '剛發佈' : '圖片'}</span>
             </div>
@@ -789,19 +797,32 @@ export default function App() {
         {draftsList.length === 0 && <p className="text-gray-500 text-center mt-10">尚無草稿</p>}
         {draftsList.map((item, idx) => (
           <div key={idx} 
-               onClick={() => {
-                 resetEditor('edit_draft', item);
-                 setCurrentView('draft_edit');
-               }} 
-               className="border-2 border-black rounded-xl p-4 flex gap-4 items-center cursor-pointer active:bg-gray-50">
-            <div className="w-[70px] h-[70px] border-2 border-black border-dashed rounded-lg flex-shrink-0 flex items-center justify-center bg-transparent">
-              <span className="text-xs text-gray-400 font-bold">圖片</span>
+              className="border-2 border-black rounded-xl p-4 flex gap-4 items-center">
+            {/* 左側內容點擊進入編輯 */}
+            <div className="flex flex-1 gap-4 items-center cursor-pointer active:opacity-70"
+                onClick={() => {
+                  resetEditor('edit_draft', item);
+                  setCurrentView('draft_edit');
+                }}>
+              <div className="w-[70px] h-[70px] border-2 border-black border-dashed rounded-lg flex-shrink-0 flex items-center justify-center bg-transparent">
+                <span className="text-xs text-gray-400 font-bold">圖片</span>
+              </div>
+              <div className="flex-1 min-w-0">
+                <h4 className="font-bold text-[16px] truncate">{item.title}</h4>
+                <p className="text-xs text-gray-500 mt-1">上次編輯於 {item.date}</p>
+              </div>
             </div>
-            <div className="flex-1 min-w-0">
-              <h4 className="font-bold text-[16px] truncate">{item.title}</h4>
-              <p className="text-xs text-gray-500 mt-1">上次編輯於 {item.date}</p>
-            </div>
-            <div className="w-6 h-6 text-gray-600"><IconChevronRight /></div>
+            
+            {/* 右側三個點按鈕：觸發刪除視窗 */}
+            <button 
+              onClick={(e) => { 
+                e.stopPropagation(); 
+                setItemToDelete({...item, isDraft: true}); // 標記這是草稿
+              }}
+              className="w-10 h-10 p-2 flex items-center justify-center rotate-90 text-black active:bg-gray-100 rounded-full"
+            >
+              <IconMore />
+            </button>
           </div>
         ))}
       </div>
@@ -879,7 +900,7 @@ export default function App() {
         <div className="p-5 flex flex-col gap-4 overflow-y-auto hide-scrollbar">
           {folder.recipes.length === 0 && <p className="text-gray-500 text-center mt-10">資料夾目前是空的喔！</p>}
           {folder.recipes.map((item, idx) => (
-            <div key={idx} onClick={() => openRecipe(item)} className="border-2 border-black rounded-xl p-4 flex gap-4 items-center cursor-pointer active:bg-gray-50 transition-colors">
+            <div key={idx} onClick={() => openRecipe(item, 'collection_detail')} className="border-2 border-black rounded-xl p-4 flex gap-4 items-center cursor-pointer active:bg-gray-50 transition-colors">
               <div className="w-[70px] h-[70px] border-2 border-black border-dashed rounded-lg flex-shrink-0 flex items-center justify-center bg-transparent">
                 <span className="text-xs text-gray-400 font-bold">圖片</span>
               </div>
@@ -962,26 +983,36 @@ export default function App() {
 
         {/* Global Popups & Modals */}
         {showDraftNotice && (
-          <div className="absolute top-20 left-4 right-4 bg-white border-2 border-black rounded-xl p-4 shadow-[4px_4px_0_0_rgba(0,0,0,1)] z-[100] flex flex-col gap-2 animate-[slideDown_0.3s_ease-out]">
-            <div className="flex justify-between items-center">
-              <h3 className="font-bold text-lg">您有儲存的草稿</h3>
-              <button onClick={() => setShowDraftNotice(false)} className="w-8 h-8 p-1 active:scale-90"><IconClose/></button>
+          <div className="absolute inset-0 bg-black/25 z-[100] animate-[fadeIn_0.2s_ease-out]">
+            {}
+            <div className="absolute top-20 left-4 right-4 bg-white border-2 border-black rounded-xl p-4 shadow-[4px_4px_0_0_rgba(0,0,0,1)] flex flex-col gap-2 animate-[slideDown_0.3s_ease-out]">
+              <div className="flex justify-between items-center">
+                <h3 className="font-bold text-lg">您有儲存的草稿</h3>
+                <button onClick={() => setShowDraftNotice(false)} className="w-8 h-8 p-1 active:scale-90">
+                  <IconClose/>
+                </button>
+              </div>
+              <p className="text-sm text-gray-600">點擊 食譜 {'>'} 個人主頁 {'>'} 儲存的草稿 以查看更多</p>
             </div>
-            <p className="text-sm text-gray-600">點擊 食譜 {'>'} 個人主頁 {'>'} 儲存的草稿 以查看更多</p>
+
           </div>
         )}
 
         {showPublishSuccess && (
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white border-2 border-black rounded-xl p-6 shadow-[8px_8px_0_0_rgba(0,0,0,1)] z-[100] flex flex-col items-center gap-4 w-64 animate-[fadeIn_0.2s_ease-out]">
-            <button onClick={() => setShowPublishSuccess(false)} className="absolute top-3 right-3 w-6 h-6 p-1 active:scale-90"><IconClose/></button>
-            <h3 className="font-bold text-xl mt-2">發布成功！</h3>
+          <div className="absolute inset-0 bg-black/25 z-[110] flex items-center justify-center p-6 animate-[fadeIn_0.2s_ease-out]">
+            <div className="bg-white border-2 border-black rounded-xl p-6 shadow-[8px_8px_0_0_rgba(0,0,0,1)] flex flex-col items-center gap-4 w-64 relative">
+              <button onClick={() => setShowPublishSuccess(false)} className="absolute top-3 right-3 w-6 h-6 p-1 active:scale-90"><IconClose/></button>
+              <h3 className="font-bold text-xl mt-2">發布成功！</h3>
+            </div>
           </div>
         )}
 
         {showDraftSuccess && (
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white border-2 border-black rounded-xl p-6 shadow-[8px_8px_0_0_rgba(0,0,0,1)] z-[100] flex flex-col items-center gap-4 w-64 animate-[fadeIn_0.2s_ease-out]">
-            <button onClick={() => setShowDraftSuccess(false)} className="absolute top-3 right-3 w-6 h-6 p-1 active:scale-90"><IconClose/></button>
-            <h3 className="font-bold text-xl mt-2">草稿儲存成功！</h3>
+          <div className="absolute inset-0 bg-black/40 z-[110] flex items-center justify-center p-6 animate-[fadeIn_0.2s_ease-out]">
+            <div className="bg-white border-2 border-black rounded-xl p-6 shadow-[8px_8px_0_0_rgba(0,0,0,1)] flex flex-col items-center gap-4 w-64 relative">
+              <button onClick={() => setShowDraftSuccess(false)} className="absolute top-3 right-3 w-6 h-6 p-1 active:scale-90"><IconClose/></button>
+              <h3 className="font-bold text-xl mt-2">草稿儲存成功！</h3>
+            </div>
           </div>
         )}
 
